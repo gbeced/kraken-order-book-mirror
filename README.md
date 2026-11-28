@@ -48,8 +48,8 @@ cargo bench --bench '*' -- --baseline=master
 On macOS, `scripts/bench.sh` runs the same thing in an Ubuntu container (`docker/bench.Dockerfile`), passing its arguments to `cargo bench`. Its build and baselines live in `target/linux/`. Compare local runs only with other local runs.
 
 ```bash
-scripts/bench.sh -- --save-baseline=master
-scripts/bench.sh --bench mirror -- --baseline=master
+scripts/bench.sh --bench '*' -- --save-baseline=master
+scripts/bench.sh --bench '*' -- --baseline=master
 ```
 
 In GitHub Actions (`.github/workflows/benchmarks.yml`), pull requests bench the base commit and then the head in the same job, and the log shows the per-metric difference. Pushes to `master` just run the benches.
