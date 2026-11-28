@@ -8,6 +8,8 @@ mod tests {
 
     const PRICE_SCALE: u8 = 1;
     const QTY_SCALE: u8 = 8;
+    // The JSON fixtures and the stream log were captured with depth 100.
+    const FIXTURE_DEPTH: usize = 100;
 
     fn test_file_path(fname: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -28,7 +30,7 @@ mod tests {
 
     #[test]
     fn mirror_processing_messages() {
-        let mut mirror = mirror::OrderBookMirror::new(10, PRICE_SCALE, QTY_SCALE);
+        let mut mirror = mirror::OrderBookMirror::new(FIXTURE_DEPTH, PRICE_SCALE, QTY_SCALE);
         let file_names = [
             "level3_snapshot.json",
             "level3_update_1.json",
@@ -42,7 +44,7 @@ mod tests {
 
     #[test]
     fn mirror_processing_fails_with_snapshot_expected() {
-        let mut mirror = mirror::OrderBookMirror::new(10, PRICE_SCALE, QTY_SCALE);
+        let mut mirror = mirror::OrderBookMirror::new(FIXTURE_DEPTH, PRICE_SCALE, QTY_SCALE);
 
         match mirror.on_message(&read_test_file("level3_update_1.json")) {
             Ok(_) => {
@@ -59,7 +61,7 @@ mod tests {
 
     #[test]
     fn mirror_processing_fails_with_update_expected() {
-        let mut mirror = mirror::OrderBookMirror::new(10, PRICE_SCALE, QTY_SCALE);
+        let mut mirror = mirror::OrderBookMirror::new(FIXTURE_DEPTH, PRICE_SCALE, QTY_SCALE);
 
         mirror
             .on_message(&read_test_file("level3_snapshot.json"))
@@ -80,7 +82,7 @@ mod tests {
 
     #[test]
     fn mirror_replay_stream() {
-        let mut mirror = mirror::OrderBookMirror::new(10, PRICE_SCALE, QTY_SCALE);
+        let mut mirror = mirror::OrderBookMirror::new(FIXTURE_DEPTH, PRICE_SCALE, QTY_SCALE);
         let mut reader = open_test_file("btc_usd_stream.log");
         let mut line = String::new();
 
@@ -95,19 +97,22 @@ mod tests {
         let obook = mirror.get_order_book().expect("No order book");
         assert_eq!(
             chrono::DateTime::<chrono::Utc>::from(obook.timestamp).to_string(),
-            "2026-10-07 16:31:44.979328334 UTC"
+            "2026-11-28 19:27:37.867922906 UTC"
         );
     }
 
     #[test]
     fn mirror_processing_fails_with_invalid_checksum_in_snapshot() {
-        let mut mirror = mirror::OrderBookMirror::new(10, PRICE_SCALE, QTY_SCALE);
+        let mut mirror = mirror::OrderBookMirror::new(FIXTURE_DEPTH, PRICE_SCALE, QTY_SCALE);
 
-        let msg = read_test_file("level3_snapshot.json").replace("30690248", "0");
+        let msg = read_test_file("level3_snapshot.json").replace("961815033", "0");
         match mirror.on_message(&msg) {
-            Err(Error::ChecksumMismatch { expected: _, calculated: _ }) => {
+            Err(Error::ChecksumMismatch {
+                expected: _,
+                calculated: _,
+            }) => {
                 assert_eq!(mirror.is_valid(), false);
-            },
+            }
             _ => {
                 panic!("ChecksumMismatch was expected")
             }
