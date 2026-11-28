@@ -157,14 +157,12 @@ impl<O: SortOrder> Orders<O> {
             0
         };
 
-        self.orders
-            .iter()
-            .take_while(move |o| {
-                if o.limit_price != last_price {
-                    levels += 1;
-                    last_price = o.limit_price;
-                }
-                levels <= level
+        self.orders.iter().take_while(move |o| {
+            if o.limit_price != last_price {
+                levels += 1;
+                last_price = o.limit_price;
+            }
+            levels <= level
         })
     }
 
