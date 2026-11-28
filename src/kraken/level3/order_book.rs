@@ -414,6 +414,57 @@ mod tests {
         );
     }
 
+    fn take_prices<O: SortOrder>(orders: &Orders<O>, level: usize) -> Vec<Decimal> {
+        orders
+            .take_up_to_price_level(level)
+            .map(|o| to_decimal(o.limit_price, PRICE_SCALE))
+            .collect()
+    }
+
+    #[test]
+    fn orders_take_up_to_price_level() {
+        let prices: Vec<Decimal> = [100, 100, 90, 80, 80, 80, 70]
+            .into_iter()
+            .map(Decimal::from)
+            .collect();
+        let bids = build_orders::<Desc>(&prices);
+
+        // No levels.
+        assert!(take_prices(&bids, 0).is_empty());
+
+        // Every order at each included price level is kept.
+        assert_eq!(take_prices(&bids, 1), prices[..2]);
+        assert_eq!(take_prices(&bids, 2), prices[..3]);
+        assert_eq!(take_prices(&bids, 3), prices[..6]);
+        assert_eq!(take_prices(&bids, 4), prices);
+
+        // Asking for more levels than there are returns every order.
+        assert_eq!(take_prices(&bids, 5), prices);
+        assert_eq!(take_prices(&bids, usize::MAX), prices);
+    }
+
+    #[test]
+    fn orders_take_up_to_price_level_single_level() {
+        // A first price of zero must still count as the first level.
+        let zeros = build_orders::<Asc>(&[Decimal::ZERO, Decimal::ZERO]);
+        assert!(take_prices(&zeros, 0).is_empty());
+        assert_eq!(take_prices(&zeros, 1).len(), 2);
+
+        let single = build_orders::<Desc>(&[Decimal::from(5); 3]);
+        assert!(take_prices(&single, 0).is_empty());
+        assert_eq!(take_prices(&single, 1).len(), 3);
+        assert_eq!(take_prices(&single, 10).len(), 3);
+    }
+
+    #[test]
+    fn orders_take_up_to_price_level_empty() {
+        let empty = Orders::<Desc>::new(Vec::new());
+
+        assert!(take_prices(&empty, 0).is_empty());
+        assert!(take_prices(&empty, 1).is_empty());
+        assert!(take_prices(&empty, 10).is_empty());
+    }
+
     #[test]
     fn orders_insert_and_delete() {
         let prices: Vec<Decimal> = [1, 2, 3].into_iter().map(Decimal::from).collect();
