@@ -10,8 +10,8 @@ use rust_order_book_mirror::kraken::level3::mirror::OrderBookMirror;
 const DEPTH: usize = 1000;
 const PRICE_SCALE: u8 = 1;
 const QTY_SCALE: u8 = 8;
-// Orders per level, cycled over the book. Shaped after
-// `tests/data/btc_usd_stream.log`: median 2, tail around 10, and size-1 levels
+// Orders per level, cycled over the book. Shaped after a depth-10 BTC/USD
+// capture: median 2, tail around 10, and size-1 levels
 // that a single delete clears.
 const LEVEL_SIZES: [usize; 10] = [1, 2, 1, 3, 2, 1, 6, 2, 1, 10];
 // Seconds between the first order of adjacent levels. Larger than any level
@@ -23,17 +23,17 @@ const LEVEL_TICKS: usize = 2;
 const MIDDLE_LEVEL: usize = 50;
 
 const STREAM_LOG: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/btc_usd_stream.log");
-// The log was captured with depth 10.
-const STREAM_DEPTH: usize = 10;
+// The log was captured with depth 100.
+const STREAM_DEPTH: usize = 100;
 
 const SNAPSHOT_FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/tests/data/level3_snapshot.json"
 );
-// The fixture holds 10 price levels per side.
-const SNAPSHOT_FIXTURE_DEPTH: usize = 10;
+// The fixture holds 100 price levels per side.
+const SNAPSHOT_FIXTURE_DEPTH: usize = 100;
 
-// Frame patterns seen in the captured stream (4891 updates):
+// Frame patterns seen in a depth-10 BTC/USD capture (4891 updates):
 // - single add, new level or joining one: ~50%
 // - delete that clears a level, then adds that backfill the deepest level: ~27%
 // - single delete that leaves the level non-empty (cancel): ~22%
@@ -126,7 +126,7 @@ fn on_update(input: (OrderBookMirror, String)) -> (OrderBookMirror, String) {
     (mirror, update)
 }
 
-// The captured BTC/USD stream on a depth-10 book with its snapshot applied.
+// The captured BTC/USD stream on a depth-100 book with its snapshot applied.
 fn setup_stream() -> (OrderBookMirror, String) {
     let log = std::fs::read_to_string(STREAM_LOG).expect("stream log");
     let snapshot = log.lines().next().expect("snapshot line");
@@ -149,13 +149,13 @@ fn replay_stream(input: (OrderBookMirror, String)) -> (OrderBookMirror, String) 
     (mirror, log)
 }
 
-// The real BTC/USD snapshot in `level3_snapshot.json`: 10 levels per side (18
-// ask and 13 bid orders), all of which the checksum hashes.
+// The real BTC/USD snapshot in `level3_snapshot.json`: 100 levels per side. The
+// checksum hashes the top 10 (13 ask and 11 bid orders).
 fn setup_checksum() -> OrderBookMirror {
     let snapshot = std::fs::read_to_string(SNAPSHOT_FIXTURE).expect("snapshot fixture");
     let mut mirror = OrderBookMirror::new(SNAPSHOT_FIXTURE_DEPTH, PRICE_SCALE, QTY_SCALE);
     mirror.on_message(&snapshot).expect("snapshot");
-    assert_eq!(mirror.calculate_checksum(), Some(30690248));
+    assert_eq!(mirror.calculate_checksum(), Some(961815033));
     mirror
 }
 
