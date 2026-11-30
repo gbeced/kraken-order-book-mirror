@@ -29,30 +29,11 @@ set -a; source .env; set +a
 ## Build and test
 
 ```bash
-cargo build --release   # build
+cargo build             # build
 cargo test              # unit and integration tests, offline
-cargo bench --bench '*' # gungraun benchmarks (Linux + Valgrind)
 ```
 
 `cargo test` needs no network and no API keys. The integration tests in `tests/mirror.rs` replay the fixtures in `tests/data/` through the mirror.
-
-The benches (`benches/`) cover single-update applies on a 1000-level book, a replay of `tests/data/btc_usd_stream.log`, the checksum, and the unit conversion helpers. They use [gungraun](https://github.com/gungraun/gungraun), which runs each benchmark once under Valgrind's Callgrind and reports instruction counts, simulated cache hits, and estimated cycles. The cache geometry is fixed in the bench config, so the numbers don't depend on the host CPU's caches. Setup (building the book) is not measured.
-
-gungraun needs Linux, Valgrind, and a `gungraun-runner` binary of the same version as the `gungraun` dev-dependency (`cargo install gungraun-runner --version 0.20.0`). `--bench '*'` selects only the bench targets; without it the library's test harness rejects gungraun flags. Save a baseline and compare against it:
-
-```bash
-cargo bench --bench '*' -- --save-baseline=master
-cargo bench --bench '*' -- --baseline=master
-```
-
-On macOS, `scripts/bench.sh` runs the same thing in an Ubuntu container (`docker/bench.Dockerfile`), passing its arguments to `cargo bench`. Its build and baselines live in `target/linux/`. Compare local runs only with other local runs.
-
-```bash
-scripts/bench.sh --bench '*' -- --save-baseline=master
-scripts/bench.sh --bench '*' -- --baseline=master
-```
-
-In GitHub Actions (`.github/workflows/benchmarks.yml`), pull requests bench the base commit and then the head in the same job, and the log shows the per-metric difference. Pushes to `master` just run the benches.
 
 ## Commands
 
@@ -68,7 +49,6 @@ kraken-order-book-mirror bench     FILE PAIR [DEPTH]
 
 ```bash
 cargo run --release -- dashboard BTC/USD
-cargo run --release -- dashboard BTC/USD 100
 ```
 
 Opens a live full-screen order-book dashboard: price ladder, book imbalance, depth bands, market impact, L3 order statistics, and feed health. On small terminals it switches to compact cards. The screen repaints at most every 100 ms.
@@ -80,7 +60,7 @@ The program exits on a checksum mismatch, a Kraken error, a closed connection, o
 ### `dump`
 
 ```bash
-cargo run --release -- dump BTC/USD > btc_usd.log
+cargo run --release -- dump BTC/USD > tmp/btc_usd_1000_1M.log
 ```
 
 Prints every raw `level3` frame, starting with the snapshot, to stdout, one JSON frame per line. It does not build a book or open the dashboard. The output is the input format for `bench`.
@@ -88,7 +68,7 @@ Prints every raw `level3` frame, starting with the snapshot, to stdout, one JSON
 ### `bench`
 
 ```bash
-cargo run --release -- bench btc_usd.log BTC/USD
+cargo run --release -- bench tmp/btc_usd_1000_1M.log BTC/USD
 ```
 
 Replays a captured log through the mirror and reports per-update latency of `OrderBookMirror::on_message`. The replay is offline and needs no API keys, but it calls Kraken's public `AssetPairs` endpoint once to look up the pair's price and quantity precision.
@@ -120,6 +100,38 @@ book        present
 ```
 
 That is about 185,000 updates per second on one core, with a median of about 5 µs per update, including JSON parsing, applying the events, and computing the checksum.
+
+#### Profiling
+
+To see where the time goes, record `bench` with a sampling profiler such as [samply](https://github.com/mstange/samply), which opens a flamegraph, call tree, and source view in the Firefox Profiler. The `profiling` Cargo profile is the release build plus debug symbols, so frames have names and source lines:
+
+```bash
+cargo install --locked samply
+cargo build --profile profiling
+samply record target/profiling/rust-order-book-mirror bench tmp/btc_usd_1000_1M.log BTC/USD
+```
+
+Use a capture long enough to collect plenty of samples (the 1M-frame replay above runs for about 5 seconds). The profile also includes reading and splitting the file, so focus on `OrderBookMirror::on_message` in the profiler to see only the mirror. Sampled timings vary between runs: use the profile to pick what to optimize, then measure the change with the gungraun benches.
+
+#### Benchmarks
+
+The benches (`benches/`) cover single-update applies on a 1000-level book, a replay of `tests/data/btc_usd_stream.log`, the checksum, and the unit conversion helpers. They use [gungraun](https://github.com/gungraun/gungraun), which runs each benchmark once under Valgrind's Callgrind and reports instruction counts, simulated cache hits, and estimated cycles. The cache geometry is fixed in the bench config, so the numbers don't depend on the host CPU's caches. Setup (building the book) is not measured.
+
+gungraun needs Linux, Valgrind, and a `gungraun-runner` binary of the same version as the `gungraun` dev-dependency (`cargo install gungraun-runner --version 0.20.0`). `--bench '*'` selects only the bench targets; without it the library's test harness rejects gungraun flags. Save a baseline and compare against it:
+
+```bash
+cargo bench --bench '*' -- --save-baseline=master
+cargo bench --bench '*' -- --baseline=master
+```
+
+On macOS, `scripts/bench.sh` runs the same thing in an Ubuntu container (`docker/bench.Dockerfile`), passing its arguments to `cargo bench`. Its build and baselines live in `target/linux/`. Compare local runs only with other local runs.
+
+```bash
+scripts/bench.sh --bench '*' -- --save-baseline=master
+scripts/bench.sh --bench '*' -- --baseline=master
+```
+
+In GitHub Actions (`.github/workflows/benchmarks.yml`), pull requests bench the base commit and then the head in the same job, and the log shows the per-metric difference. Pushes to `master` just run the benches.
 
 ## How it works
 

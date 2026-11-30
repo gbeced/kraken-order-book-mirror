@@ -45,3 +45,9 @@ harness = false
 # gungraun needs debug symbols to attach Callgrind to the benchmark functions.
 [profile.bench]
 debug = true
+
+# Release build with debug symbols, for sampling profilers such as samply:
+# `cargo build --profile profiling` writes target/profiling/rust-order-book-mirror.
+[profile.profiling]
+inherits = "release"
+debug = true
